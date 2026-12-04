@@ -42,6 +42,10 @@ const (
 	CertAlgoMLDSA65v01Go = "ssh-mldsa-65-cert-v01@golang.org"
 	CertAlgoMLDSA87v01Go = "ssh-mldsa-87-cert-v01@golang.org"
 
+	// CertAlgoMLDSA44Ed25519 is the certificate algorithm for
+	// KeyAlgoMLDSA44Ed25519 keys, as named by OpenSSH 10.6.
+	CertAlgoMLDSA44Ed25519 = "ssh-mldsa44-ed25519-cert"
+
 	// CertAlgoRSASHA256v01 and CertAlgoRSASHA512v01 can't appear as a
 	// Certificate.Type (or PublicKey.Type), but only in
 	// ClientConfig.HostKeyAlgorithms.
@@ -535,6 +539,12 @@ var certKeyAlgoNames = map[string]string{
 	CertAlgoMLDSA44v01Go:  KeyAlgoMLDSA44,
 	CertAlgoMLDSA65v01Go:  KeyAlgoMLDSA65,
 	CertAlgoMLDSA87v01Go:  KeyAlgoMLDSA87,
+}
+
+func init() {
+	// Registered here rather than in the literal above to keep the fork's
+	// diff against upstream small. Mirrored in agent/client.go.
+	certKeyAlgoNames[CertAlgoMLDSA44Ed25519] = KeyAlgoMLDSA44Ed25519
 }
 
 // underlyingAlgo returns the signature algorithm associated with algo (which is

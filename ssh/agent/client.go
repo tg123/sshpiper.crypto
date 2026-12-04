@@ -842,6 +842,11 @@ var certKeyAlgoNames = map[string]string{
 	ssh.CertAlgoMLDSA87v01Go:  ssh.KeyAlgoMLDSA87,
 }
 
+func init() {
+	// Mirrors the registration in ssh/certs.go.
+	certKeyAlgoNames[ssh.CertAlgoMLDSA44Ed25519] = ssh.KeyAlgoMLDSA44Ed25519
+}
+
 // underlyingAlgo returns the signature algorithm associated with algo (which is
 // an advertised or negotiated public key or host key algorithm). These are
 // usually the same, except for certificate algorithms.

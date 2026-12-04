@@ -252,10 +252,10 @@ type Algorithms struct {
 }
 
 func init() {
-	supportedHostKeyAlgos = slices.Concat(supportedHostKeyAlgos, mldsaCertAlgos, mldsaKeyAlgos)
-	defaultHostKeyAlgos = slices.Concat(defaultHostKeyAlgos, mldsaCertAlgos, mldsaKeyAlgos)
-	supportedPubKeyAuthAlgos = slices.Concat(supportedPubKeyAuthAlgos, mldsaKeyAlgos)
-	defaultPubKeyAuthAlgos = slices.Concat(defaultPubKeyAuthAlgos, mldsaKeyAlgos)
+	supportedHostKeyAlgos = slices.Concat(supportedHostKeyAlgos, mldsa44Ed25519CertAlgos, mldsa44Ed25519KeyAlgos, mldsaCertAlgos, mldsaKeyAlgos)
+	defaultHostKeyAlgos = slices.Concat(defaultHostKeyAlgos, mldsa44Ed25519CertAlgos, mldsa44Ed25519KeyAlgos, mldsaCertAlgos, mldsaKeyAlgos)
+	supportedPubKeyAuthAlgos = slices.Concat(supportedPubKeyAuthAlgos, mldsa44Ed25519KeyAlgos, mldsaKeyAlgos)
+	defaultPubKeyAuthAlgos = slices.Concat(defaultPubKeyAuthAlgos, mldsa44Ed25519KeyAlgos, mldsaKeyAlgos)
 
 	if fips140.Enabled() {
 		defaultHostKeyAlgos = slices.DeleteFunc(defaultHostKeyAlgos, func(algo string) bool {
@@ -280,9 +280,10 @@ func hashFunc(format string) (crypto.Hash, error) {
 	case KeyAlgoED25519:
 		// KeyAlgoED25519 doesn't pre-hash.
 		return 0, nil
-	case KeyAlgoMLDSA44, KeyAlgoMLDSA65, KeyAlgoMLDSA87:
-		// ML-DSA doesn't pre-hash. This case is not build tagged, availability
-		// is decided by mldsaKeyAlgos.
+	case KeyAlgoMLDSA44, KeyAlgoMLDSA65, KeyAlgoMLDSA87, KeyAlgoMLDSA44Ed25519:
+		// ML-DSA doesn't pre-hash, and the composite algorithm hashes
+		// internally. This case is not build tagged, availability is decided
+		// by mldsaKeyAlgos and mldsa44Ed25519KeyAlgos.
 		return 0, nil
 	case KeyAlgoRSA:
 		if fips140.Enabled() {
@@ -361,7 +362,9 @@ func keyFormatForAlgorithm(sigAlgo string) string {
 		KeyAlgoMLDSA87,
 		CertAlgoMLDSA44v01Go,
 		CertAlgoMLDSA65v01Go,
-		CertAlgoMLDSA87v01Go:
+		CertAlgoMLDSA87v01Go,
+		KeyAlgoMLDSA44Ed25519,
+		CertAlgoMLDSA44Ed25519:
 		return sigAlgo
 	default:
 		return ""

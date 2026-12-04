@@ -55,6 +55,10 @@ const (
 	KeyAlgoMLDSA65 = "ssh-mldsa-65"
 	KeyAlgoMLDSA87 = "ssh-mldsa-87"
 
+	// KeyAlgoMLDSA44Ed25519 is the ML-DSA-44 and Ed25519 composite algorithm
+	// of [SSH-MLDSA44-ED25519], as implemented by OpenSSH 10.6.
+	KeyAlgoMLDSA44Ed25519 = "ssh-mldsa44-ed25519"
+
 	// KeyAlgoRSASHA256 and KeyAlgoRSASHA512 are only public key algorithms, not
 	// public key formats, so they can't appear as a PublicKey.Type. The
 	// corresponding PublicKey.Type is KeyAlgoRSA. See RFC 8332, Section 2.
@@ -87,8 +91,10 @@ func parsePubKey(in []byte, algo string) (pubKey PublicKey, rest []byte, err err
 		return parseSKEd25519(in)
 	case KeyAlgoMLDSA44, KeyAlgoMLDSA65, KeyAlgoMLDSA87:
 		return parseMLDSA(in, algo)
+	case KeyAlgoMLDSA44Ed25519:
+		return parseMLDSA44Ed25519(in)
 	case CertAlgoRSAv01, CertAlgoECDSA256v01, CertAlgoECDSA384v01, CertAlgoECDSA521v01, CertAlgoSKECDSA256v01, CertAlgoED25519v01, CertAlgoSKED25519v01,
-		CertAlgoMLDSA44v01Go, CertAlgoMLDSA65v01Go, CertAlgoMLDSA87v01Go:
+		CertAlgoMLDSA44v01Go, CertAlgoMLDSA65v01Go, CertAlgoMLDSA87v01Go, CertAlgoMLDSA44Ed25519:
 		cert, err := parseCert(in, certKeyAlgoNames[algo])
 		if err != nil {
 			return nil, nil, err
@@ -1031,7 +1037,8 @@ func (k *skEd25519PublicKey) CryptoPublicKey() crypto.PublicKey {
 }
 
 // NewSignerFromKey takes an *rsa.PrivateKey, *ecdsa.PrivateKey,
-// *mldsa.PrivateKey, or any other crypto.Signer and returns a corresponding
+// *mldsa.PrivateKey, *MLDSA44Ed25519PrivateKey, or any other crypto.Signer
+// and returns a corresponding
 // Signer instance. ECDSA keys must use P-256, P-384 or P-521.
 func NewSignerFromKey(key interface{}) (Signer, error) {
 	switch key := key.(type) {
@@ -1119,8 +1126,8 @@ func (s *wrappedSigner) SignWithAlgorithm(rand io.Reader, data []byte, algorithm
 }
 
 // NewPublicKey takes an *rsa.PublicKey, *ecdsa.PublicKey, ed25519.PublicKey,
-// or an *mldsa.PublicKey, and returns a corresponding PublicKey instance. ECDSA
-// keys must use P-256, P-384 or P-521.
+// *mldsa.PublicKey, or an *MLDSA44Ed25519PublicKey, and returns a
+// corresponding PublicKey instance. ECDSA keys must use P-256, P-384 or P-521.
 func NewPublicKey(key interface{}) (PublicKey, error) {
 	switch key := key.(type) {
 	case *rsa.PublicKey:
@@ -1136,6 +1143,9 @@ func NewPublicKey(key interface{}) (PublicKey, error) {
 		}
 		return ed25519PublicKey(key), nil
 	default:
+		if pub, err := newMLDSA44Ed25519PublicKey(key); !errors.Is(err, errNotMLDSA44Ed25519Key) {
+			return pub, err
+		}
 		pub, err := newMLDSAPublicKey(key)
 		if errors.Is(err, errNotMLDSAKey) {
 			return nil, fmt.Errorf("ssh: unsupported key type %T", key)
@@ -1573,6 +1583,8 @@ func parseOpenSSHPrivateKey(key []byte, decrypt openSSHDecryptFunc) (crypto.Priv
 			},
 			D: key.D,
 		}, nil
+	case KeyAlgoMLDSA44Ed25519:
+		return parseOpenSSHMLDSA44Ed25519PrivateKey(pk1.Rest)
 	default:
 		return nil, errors.New("ssh: unhandled key type")
 	}
@@ -1685,7 +1697,13 @@ func marshalOpenSSHPrivateKey(key crypto.PrivateKey, comment string, encrypt ope
 		pk1.Keytype = keyType
 		pk1.Rest = Marshal(key)
 	default:
-		return nil, fmt.Errorf("ssh: unsupported key type %T", k)
+		keyType, pubKey, rest, ok := marshalOpenSSHMLDSA44Ed25519PrivateKey(k, comment)
+		if !ok {
+			return nil, fmt.Errorf("ssh: unsupported key type %T", k)
+		}
+		w.PubKey = pubKey
+		pk1.Keytype = keyType
+		pk1.Rest = rest
 	}
 
 	var err error
