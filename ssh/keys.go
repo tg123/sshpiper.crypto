@@ -55,6 +55,9 @@ const (
 	KeyAlgoMLDSA65 = "ssh-mldsa-65"
 	KeyAlgoMLDSA87 = "ssh-mldsa-87"
 
+	// KeyAlgoMLDSA44ED25519 is OpenSSH's composite ML-DSA-44/Ed25519 algorithm.
+	KeyAlgoMLDSA44ED25519 = "ssh-mldsa44-ed25519"
+
 	// KeyAlgoRSASHA256 and KeyAlgoRSASHA512 are only public key algorithms, not
 	// public key formats, so they can't appear as a PublicKey.Type. The
 	// corresponding PublicKey.Type is KeyAlgoRSA. See RFC 8332, Section 2.
@@ -87,8 +90,10 @@ func parsePubKey(in []byte, algo string) (pubKey PublicKey, rest []byte, err err
 		return parseSKEd25519(in)
 	case KeyAlgoMLDSA44, KeyAlgoMLDSA65, KeyAlgoMLDSA87:
 		return parseMLDSA(in, algo)
+	case KeyAlgoMLDSA44ED25519:
+		return parseMLDSA44Ed25519(in)
 	case CertAlgoRSAv01, CertAlgoECDSA256v01, CertAlgoECDSA384v01, CertAlgoECDSA521v01, CertAlgoSKECDSA256v01, CertAlgoED25519v01, CertAlgoSKED25519v01,
-		CertAlgoMLDSA44v01Go, CertAlgoMLDSA65v01Go, CertAlgoMLDSA87v01Go:
+		CertAlgoMLDSA44v01Go, CertAlgoMLDSA65v01Go, CertAlgoMLDSA87v01Go, CertAlgoMLDSA44ED25519:
 		cert, err := parseCert(in, certKeyAlgoNames[algo])
 		if err != nil {
 			return nil, nil, err
@@ -355,8 +360,9 @@ func MarshalAuthorizedKey(key PublicKey) []byte {
 }
 
 // MarshalPrivateKey returns a PEM block with the private key serialized in the
-// OpenSSH format. ML-DSA keys are not supported, since no OpenSSH format is
+// OpenSSH format. Standalone ML-DSA keys are not supported, since no OpenSSH format is
 // defined for them: use [x509.MarshalPKCS8PrivateKey] instead.
+// Composite ML-DSA-44/Ed25519 keys returned by [ParseRawPrivateKey] are supported.
 func MarshalPrivateKey(key crypto.PrivateKey, comment string) (*pem.Block, error) {
 	return marshalOpenSSHPrivateKey(key, comment, unencryptedOpenSSHMarshaler)
 }
@@ -1193,6 +1199,9 @@ func (*PassphraseMissingError) Error() string {
 // ParseRawPrivateKey returns a private key from a PEM encoded private key. It supports
 // RSA, ECDSA, and Ed25519 private keys in PKCS#1, PKCS#8, OpenSSL, and OpenSSH
 // formats. If the private key is encrypted, it will return a PassphraseMissingError.
+// With Go 1.27 or newer, OpenSSH ML-DSA-44/Ed25519 composite keys are also
+// supported, unless built with the fips140v1.0 tag. The returned composite key
+// implements [crypto.Signer] and can be passed to [MarshalPrivateKey].
 func ParseRawPrivateKey(pemBytes []byte) (interface{}, error) {
 	block, _ := pem.Decode(pemBytes)
 	if block == nil {
@@ -1381,8 +1390,10 @@ func passphraseProtectedOpenSSHMarshaler(passphrase []byte) openSSHEncryptFunc {
 
 const privateKeyAuthMagic = "openssh-key-v1\x00"
 
-type openSSHDecryptFunc func(CipherName, KdfName, KdfOpts string, PrivKeyBlock []byte) ([]byte, error)
-type openSSHEncryptFunc func(PrivKeyBlock []byte) (ProtectedKeyBlock []byte, cipherName, kdfName, kdfOptions string, err error)
+type (
+	openSSHDecryptFunc func(CipherName, KdfName, KdfOpts string, PrivKeyBlock []byte) ([]byte, error)
+	openSSHEncryptFunc func(PrivKeyBlock []byte) (ProtectedKeyBlock []byte, cipherName, kdfName, kdfOptions string, err error)
+)
 
 type openSSHEncryptedPrivateKey struct {
 	CipherName   string
@@ -1468,6 +1479,8 @@ func parseOpenSSHPrivateKey(key []byte, decrypt openSSHDecryptFunc) (crypto.Priv
 	}
 
 	switch pk1.Keytype {
+	case KeyAlgoMLDSA44ED25519:
+		return parseMLDSA44Ed25519PrivateKey(pk1.Rest)
 	case KeyAlgoRSA:
 		var key openSSHRSAPrivateKey
 		if err := Unmarshal(pk1.Rest, &key); err != nil {
@@ -1685,7 +1698,13 @@ func marshalOpenSSHPrivateKey(key crypto.PrivateKey, comment string, encrypt ope
 		pk1.Keytype = keyType
 		pk1.Rest = Marshal(key)
 	default:
-		return nil, fmt.Errorf("ssh: unsupported key type %T", k)
+		pub, priv, err := marshalMLDSA44Ed25519PrivateKey(k, comment)
+		if err != nil {
+			return nil, err
+		}
+		w.PubKey = pub
+		pk1.Keytype = KeyAlgoMLDSA44ED25519
+		pk1.Rest = priv
 	}
 
 	var err error

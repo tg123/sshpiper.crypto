@@ -1,0 +1,12 @@
+Interoperability fixtures from OpenSSH portable V_10_6_P1
+(commit a8c72b842423f0774f542d3c2197247c3dd28d74).
+
+The mldsa44_ed25519_* files and pw come from
+regress/unittests/sshkey/testdata. These are publicly distributed test keys,
+not deployment credentials.
+
+composite.json is regress/unittests/crypto/testdata/
+draft-ietf-lamps-pq-composite-sigs.json. It contains the composite signature
+known-answer vector used by OpenSSH's crypto tests.
+
+Source: https://github.com/openssh/openssh-portable/tree/V_10_6_P1/regress/unittests

@@ -8,17 +8,19 @@ package ssh
 
 import (
 	"crypto"
+	"crypto/ed25519"
 	"crypto/mldsa"
 	"errors"
 	"fmt"
 )
 
-// mldsaKeyAlgos are the ML-DSA public key algorithms implemented by this
+// mldsaKeyAlgos are the ML-DSA-based public key algorithms implemented by this
 // package.
 var mldsaKeyAlgos = []string{
 	KeyAlgoMLDSA44,
 	KeyAlgoMLDSA65,
 	KeyAlgoMLDSA87,
+	KeyAlgoMLDSA44ED25519,
 }
 
 // mldsaCertAlgos are the certificate algorithms for the keys in mldsaKeyAlgos.
@@ -26,6 +28,7 @@ var mldsaCertAlgos = []string{
 	CertAlgoMLDSA44v01Go,
 	CertAlgoMLDSA65v01Go,
 	CertAlgoMLDSA87v01Go,
+	CertAlgoMLDSA44ED25519,
 }
 
 var errNotMLDSAKey = errors.New("ssh: not an ML-DSA key")
@@ -122,6 +125,12 @@ func (k *mldsaPublicKey) CryptoPublicKey() crypto.PublicKey {
 
 // newMLDSAPublicKey returns a PublicKey wrapping key.
 func newMLDSAPublicKey(key crypto.PublicKey) (PublicKey, error) {
+	if k, ok := key.(*mldsa44Ed25519PublicKey); ok {
+		if k == nil || k.mldsa == nil || len(k.ed25519) != ed25519.PublicKeySize {
+			return nil, errors.New("ssh: invalid ML-DSA-44/Ed25519 public key")
+		}
+		return k, nil
+	}
 	k, ok := key.(*mldsa.PublicKey)
 	if !ok {
 		return nil, errNotMLDSAKey

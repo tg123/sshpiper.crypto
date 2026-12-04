@@ -27,3 +27,15 @@ func newMLDSAPublicKey(key crypto.PublicKey) (PublicKey, error) {
 	// In this version of Go, *mldsa.PublicKey does not exist.
 	return nil, errNotMLDSAKey
 }
+
+func parseMLDSA44Ed25519(in []byte) (PublicKey, []byte, error) {
+	return nil, nil, errMLDSAUnsupported
+}
+
+func parseMLDSA44Ed25519PrivateKey(in []byte) (crypto.PrivateKey, error) {
+	return nil, errMLDSAUnsupported
+}
+
+func marshalMLDSA44Ed25519PrivateKey(key crypto.PrivateKey, comment string) ([]byte, []byte, error) {
+	return nil, nil, fmt.Errorf("ssh: unsupported key type %T", key)
+}

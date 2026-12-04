@@ -199,7 +199,7 @@ func (test *serverTest) run(t *testing.T, write bool) {
 
 	if write {
 		path := test.dataPath()
-		out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+		out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 		if err != nil {
 			t.Fatalf("Failed to create output file: %v", err)
 		}
@@ -214,7 +214,7 @@ func (test *serverTest) run(t *testing.T, write bool) {
 func removeMLDSA(algos []string) []string {
 	return slices.DeleteFunc(algos, func(algo string) bool {
 		switch algo {
-		case ssh.KeyAlgoMLDSA44, ssh.KeyAlgoMLDSA65, ssh.KeyAlgoMLDSA87:
+		case ssh.KeyAlgoMLDSA44, ssh.KeyAlgoMLDSA65, ssh.KeyAlgoMLDSA87, ssh.KeyAlgoMLDSA44ED25519:
 			return true
 		}
 		return false
@@ -233,7 +233,7 @@ func recordingsServerConfig() *ssh.ServerConfig {
 	if config.KeyExchanges[0] == ssh.KeyExchangeMLKEM768X25519 {
 		config.KeyExchanges = config.KeyExchanges[1:]
 	}
-	// OpenSSH doesn't implement the ML-DSA algorithms, so don't advertise them
+	// These recordings predate the ML-DSA algorithms, so don't advertise them
 	// in the ext-info message, which is part of the recorded flows.
 	config.PublicKeyAuthAlgorithms = removeMLDSA(append(
 		ssh.SupportedAlgorithms().PublicKeyAuths,
