@@ -16,9 +16,10 @@ import (
 // The ML-DSA public key sizes, from [SSH-MLDSA], Section 3, spelled out because
 // crypto/mldsa is not available in this build.
 var mldsaPublicKeySizes = map[string]int{
-	KeyAlgoMLDSA44: 1312,
-	KeyAlgoMLDSA65: 1952,
-	KeyAlgoMLDSA87: 2592,
+	KeyAlgoMLDSA44:        1312,
+	KeyAlgoMLDSA65:        1952,
+	KeyAlgoMLDSA87:        2592,
+	KeyAlgoMLDSA44ED25519: 1344,
 }
 
 func TestMLDSAUnsupported(t *testing.T) {

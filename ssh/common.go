@@ -280,7 +280,7 @@ func hashFunc(format string) (crypto.Hash, error) {
 	case KeyAlgoED25519:
 		// KeyAlgoED25519 doesn't pre-hash.
 		return 0, nil
-	case KeyAlgoMLDSA44, KeyAlgoMLDSA65, KeyAlgoMLDSA87:
+	case KeyAlgoMLDSA44, KeyAlgoMLDSA65, KeyAlgoMLDSA87, KeyAlgoMLDSA44ED25519:
 		// ML-DSA doesn't pre-hash. This case is not build tagged, availability
 		// is decided by mldsaKeyAlgos.
 		return 0, nil
@@ -359,9 +359,11 @@ func keyFormatForAlgorithm(sigAlgo string) string {
 		KeyAlgoMLDSA44,
 		KeyAlgoMLDSA65,
 		KeyAlgoMLDSA87,
+		KeyAlgoMLDSA44ED25519,
 		CertAlgoMLDSA44v01Go,
 		CertAlgoMLDSA65v01Go,
-		CertAlgoMLDSA87v01Go:
+		CertAlgoMLDSA87v01Go,
+		CertAlgoMLDSA44ED25519:
 		return sigAlgo
 	default:
 		return ""
@@ -451,7 +453,6 @@ func (a *DirectionAlgorithms) rekeyBytes() int64 {
 	switch a.Cipher {
 	case CipherAES128CTR, CipherAES192CTR, CipherAES256CTR, CipherAES128GCM, CipherAES256GCM, InsecureCipherAES128CBC:
 		return 16 * (1 << 32)
-
 	}
 
 	// For others, stick with RFC 4253 recommendation to rekey after 1 Gb of data.
