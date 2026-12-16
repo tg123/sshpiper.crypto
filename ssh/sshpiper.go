@@ -72,9 +72,21 @@ type PiperConfig struct {
 	// It returns the upstream connection and an error.
 	PasswordCallback func(downconn ConnMetadata, password []byte, challengeCtx ChallengeContext) (*Upstream, error)
 
-	// PublicKeyCallback, if non-nil, that is called when the downstream requests a publickey auth.
-	// It returns the upstream connection and an error.
+	// PublicKeyCallback checks an offered downstream key, including when the
+	// client sends a signed request without a prior query. By default it
+	// returns the upstream to authenticate, even for an unsigned offer.
+	// If VerifiedPublicKeyCallback is set, return (nil, nil) to accept the
+	// offer or an error to reject it. Do not dial or advance authentication
+	// here: the client has not yet proved possession of the key.
 	PublicKeyCallback func(downconn ConnMetadata, key PublicKey, challengeCtx ChallengeContext) (*Upstream, error)
+
+	// VerifiedPublicKeyCallback, if set, returns the upstream only after the
+	// downstream proves possession of a key accepted by PublicKeyCallback.
+	// Both callbacks receive the same ChallengeContext. A pending decision
+	// stored there must be specific to the offered user and key. Returning
+	// (nil, nil) here continues authentication via NextAuthMethods.
+	// PublicKeyCallback must also be set to enable public key authentication.
+	VerifiedPublicKeyCallback func(downconn ConnMetadata, key PublicKey, challengeCtx ChallengeContext) (*Upstream, error)
 
 	// KeyboardInteractiveCallback, if non-nil, that is called when the downstream requests a keyboard interactive auth.
 	// It returns the upstream connection and an error.
@@ -123,6 +135,8 @@ type PiperConn struct {
 
 	maxAuthTries int
 	authFailures int
+
+	pendingPublicKey *Permissions
 }
 
 // WriteUpstreamPacket writes a single SSH packet to the upstream server
@@ -393,6 +407,41 @@ func (p *PiperConn) passwordCallback(conn ConnMetadata, password []byte) (*Permi
 
 func (p *PiperConn) publicKeyCallback(conn ConnMetadata, key PublicKey) (*Permissions, error) {
 	u, err := p.config.PublicKeyCallback(conn, key, p.challengeCtx)
+	if p.config.VerifiedPublicKeyCallback == nil {
+		return p.finishPublicKeyAuth(conn, u, err)
+	}
+
+	if u != nil {
+		if u.Conn != nil {
+			u.Conn.Close()
+		}
+		if err == nil {
+			err = errors.New("PublicKeyCallback must not return an upstream when VerifiedPublicKeyCallback is set")
+		}
+	}
+	if err != nil {
+		p.authFailures++
+		// An unsigned offer must never return partial success or change methods.
+		return nil, fmt.Errorf("ssh: public key offer rejected: %w", err)
+	}
+	p.pendingPublicKey = &Permissions{}
+	return p.pendingPublicKey, nil
+}
+
+func (p *PiperConn) verifiedPublicKeyCallback(conn ConnMetadata, key PublicKey, perms *Permissions, _ string) (*Permissions, error) {
+	// Partial success clears the server's key cache, but an ordinary error
+	// (e.g. an upstream handshake failure) can leave a consumed offer cached.
+	if perms != p.pendingPublicKey {
+		if _, err := p.publicKeyCallback(conn, key); err != nil {
+			return nil, err
+		}
+	}
+	p.pendingPublicKey = nil
+	u, err := p.config.VerifiedPublicKeyCallback(conn, key, p.challengeCtx)
+	return p.finishPublicKeyAuth(conn, u, err)
+}
+
+func (p *PiperConn) finishPublicKeyAuth(conn ConnMetadata, u *Upstream, err error) (*Permissions, error) {
 	if err != nil {
 		p.authFailures++
 		return nil, p.updateAuthMethods(err)
@@ -508,6 +557,10 @@ func NewSSHPiperConn(conn net.Conn, config *PiperConfig) (*PiperConn, error) {
 
 	if config.DownstreamBannerCallback != nil {
 		p.authOnlyConfig.BannerCallback = p.downstreamBannerCallback
+	}
+
+	if config.VerifiedPublicKeyCallback != nil {
+		p.authOnlyConfig.VerifiedPublicKeyCallback = p.verifiedPublicKeyCallback
 	}
 
 	if err := p.mapToUpstreamViaDownstreamAuth(); err != nil {
